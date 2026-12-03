@@ -1218,8 +1218,8 @@ body.hitstop .battlearea.reveal-mode *,body.hitstop .climax-fx,body.hitstop .cli
       <input type="range" id="seVolSlider" min="0" max="100" step="1" value="90" aria-label="SE音量">
     </div>
     <div class="vol-row bgm">
-      <div class="vol-head"><b>🎵 BGM</b><span class="vol-note">タイトル画面と対戦中で曲が切り替わります。効果音より小さめに鳴ります</span><span class="vol-val" id="bgmVolVal">30</span></div>
-      <input type="range" id="bgmVolSlider" min="0" max="100" step="1" value="30" aria-label="BGM音量">
+      <div class="vol-head"><b>🎵 BGM</b><span class="vol-note">タイトル画面と対戦中で曲が切り替わります。効果音より小さめに鳴ります</span><span class="vol-val" id="bgmVolVal">50</span></div>
+      <input type="range" id="bgmVolSlider" min="0" max="100" step="1" value="50" aria-label="BGM音量">
     </div>
     <div class="settings-mute-row">
       <button class="smallbtn" id="settingsMuteBtn" type="button" aria-pressed="true">🔊 音ON</button>
@@ -1244,8 +1244,8 @@ body.hitstop .battlearea.reveal-mode *,body.hitstop .climax-fx,body.hitstop .cli
 <div class="menu-modal" id="menuModal" hidden role="dialog" aria-modal="true" aria-label="メニュー">
   <div class="rules-head">☰ メニュー <span class="spacer"></span><button class="smallbtn ghost" id="menuClose" type="button">閉じる ✕</button></div>
   <div class="vol-row bgm">
-    <div class="vol-head"><b>🎵 BGM音量</b><span class="vol-val" id="menuBgmVolVal">30</span></div>
-    <input type="range" id="menuBgmSlider" min="0" max="100" step="1" value="30" aria-label="BGM音量">
+    <div class="vol-head"><b>🎵 BGM音量</b><span class="vol-val" id="menuBgmVolVal">50</span></div>
+    <input type="range" id="menuBgmSlider" min="0" max="100" step="1" value="50" aria-label="BGM音量">
   </div>
   <div class="vol-row">
     <div class="vol-head"><b>🔊 SE音量</b><span class="vol-val" id="menuSeVolVal">90</span></div>
@@ -1284,15 +1284,16 @@ var audioCtx=null, masterGain=null, noiseBuffer=null;
 var VOL_KEY_SE="neko_se_volume", VOL_KEY_BGM="neko_bgm_volume", VOL_KEY_MUTE="neko_sound_muted";
 function loadVol(key, def){ try{ var v=parseInt(localStorage.getItem(key),10); if(isNaN(v)) return def; return Math.max(0,Math.min(100,v)); }catch(e){ return def; } }
 var seVolume=loadVol(VOL_KEY_SE,90);
-var bgmVolume=loadVol(VOL_KEY_BGM,30);
+var bgmVolume=loadVol(VOL_KEY_BGM,50);
 /* ===== スタミナ上限（設定で変更・localStorageに保存。対戦開始時にその値で始まる） ===== */
 var STAMINA_KEY="neko_stamina_max";
 function loadStaminaMax(){ try{ var v=parseInt(localStorage.getItem(STAMINA_KEY),10); if(isNaN(v)) return 20; return Math.max(10,Math.min(40,v)); }catch(e){ return 20; } }
 var staminaMaxSetting=loadStaminaMax();
 try{ if(localStorage.getItem(VOL_KEY_MUTE)==="1") soundMuted=true; }catch(e){}
 var bgmGain=null;
-/* 音量バランス方針：効果音が主役。SEは従来より少し大きめ、BGMはSEの下に収まるよう控えめなゲインにする */
-function seGainValue(){ return soundMuted?0:(seVolume/100)*0.9; }
+/* 音量バランス方針：効果音が主役。SE全体が小さく聞こえたためマスター係数を 0.9→1.35 に底上げし、
+   ピークで割れないよう出力段に軽いコンプレッサーを挟む。BGMはSEの下に収まるよう控えめなゲインにする */
+function seGainValue(){ return soundMuted?0:(seVolume/100)*1.35; }
 function bgmGainValue(){ return soundMuted?0:(bgmVolume/100)*0.32; }
 function applyVolumes(){
   if(masterGain) masterGain.gain.value=seGainValue();
@@ -1415,7 +1416,11 @@ function ac(){
       audioCtx=new AC();
       masterGain=audioCtx.createGain();
       masterGain.gain.value=seGainValue();
-      masterGain.connect(audioCtx.destination);
+      /* SE底上げ分で同時発音のピークが割れないよう、軽いコンプレッサー経由で出力する */
+      var seComp=audioCtx.createDynamicsCompressor();
+      seComp.threshold.value=-12; seComp.knee.value=18; seComp.ratio.value=6;
+      seComp.attack.value=0.003; seComp.release.value=0.18;
+      masterGain.connect(seComp); seComp.connect(audioCtx.destination);
       bgmGain=audioCtx.createGain();
       bgmGain.gain.value=bgmGainValue();
       bgmGain.connect(audioCtx.destination);
